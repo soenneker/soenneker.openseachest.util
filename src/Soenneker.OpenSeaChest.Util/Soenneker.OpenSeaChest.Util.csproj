@@ -46,9 +46,9 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Soenneker.Utils.Paths.Resources" Version="11.0.364" />
-        <PackageReference Include="Soenneker.Utils.Process" Version="11.0.1660" />
-        <PackageReference Include="Soenneker.Utils.File" Version="11.0.2390" />
+        <PackageReference Include="Soenneker.Utils.Paths.Resources" Version="11.0.366" />
+        <PackageReference Include="Soenneker.Utils.Process" Version="11.0.1662" />
+        <PackageReference Include="Soenneker.Utils.File" Version="11.0.2393" />
         <!-- Propagate the native content files through downstream packages. -->
         <PackageReference Include="Soenneker.OpenSeaChest.Binaries" Version="4.0.3" PrivateAssets="none" />
     </ItemGroup>
