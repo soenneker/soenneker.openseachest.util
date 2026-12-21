@@ -12,19 +12,25 @@ internal static class DriveOutputParser
 {
     internal static List<(string Handle, string? Vendor)> ParseScan(IReadOnlyList<string> lines)
     {
-        ThrowOnAccessFailure(lines);
-        if (lines.Any(line => line.AsSpan().Trim().Equals("No devices found", StringComparison.OrdinalIgnoreCase)))
-            return [];
         int header = -1;
+        bool empty = false;
         for (int i = 0; i < lines.Count; i++)
-            if (lines[i].Contains("Vendor", StringComparison.Ordinal) && lines[i].Contains("Handle", StringComparison.Ordinal)
-                && lines[i].Contains("Model Number", StringComparison.Ordinal) && lines[i].Contains("FwRev", StringComparison.Ordinal))
-            { header = i; break; }
+        {
+            string line = lines[i];
+            ThrowOnAccessFailure(line);
+            if (line.AsSpan().Trim().Equals("No devices found", StringComparison.OrdinalIgnoreCase))
+                empty = true;
+            if (header < 0 && line.Contains("Vendor", StringComparison.Ordinal) && line.Contains("Handle", StringComparison.Ordinal)
+                && line.Contains("Model Number", StringComparison.Ordinal) && line.Contains("FwRev", StringComparison.Ordinal))
+                header = i;
+        }
+        if (empty) return [];
         if (header < 0)
             throw new InvalidDataException("Unrecognized openSeaChest scan output; a device table or explicit empty result was expected.");
 
-        var result = new List<(string Handle, string? Vendor)>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        int capacity = lines.Count - header - 1;
+        var result = new List<(string Handle, string? Vendor)>(capacity);
+        var seen = new HashSet<string>(capacity, StringComparer.Ordinal);
         for (int i = header + 1; i < lines.Count; i++)
         {
             string line = lines[i];
@@ -34,7 +40,6 @@ internal static class DriveOutputParser
             // Only parse vendor and handle here: model strings can contain spaces and overflow their column.
             if (line.Length < 10)
                 throw new InvalidDataException($"Malformed openSeaChest scan row: {line}");
-            string? vendor = Normalize(line.AsSpan(0, 8));
             ReadOnlySpan<char> remainder = line.AsSpan(8).TrimStart();
             int end = remainder.IndexOfAny(' ', '\t');
             // Scan may list only a handle for an inaccessible device, including a blank vendor.
@@ -43,7 +48,7 @@ internal static class DriveOutputParser
                 || handle.StartsWith("SCSI", StringComparison.OrdinalIgnoreCase) || handle.StartsWith(@"\\.\", StringComparison.Ordinal)))
                 throw new InvalidDataException($"Unrecognized device handle in scan row: {line}");
             if (seen.Add(handle))
-                result.Add((handle, vendor));
+                result.Add((handle, Normalize(line.AsSpan(0, 8))));
         }
         if (result.Count == 0)
             throw new InvalidDataException("The scan table contained no device rows and did not report an empty system.");
@@ -52,20 +57,22 @@ internal static class DriveOutputParser
 
     internal static OpenSeaChestDrive ParseDevice(string handle, string? vendor, IReadOnlyList<string> lines)
     {
-        ThrowOnAccessFailure(lines);
-        var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var fields = new Dictionary<string, string>(Math.Min(lines.Count, 32), StringComparer.OrdinalIgnoreCase);
+        var lookup = fields.GetAlternateLookup<ReadOnlySpan<char>>();
         bool hasIdentityField = false;
-        foreach (string line in lines)
+        for (int i = 0; i < lines.Count; i++)
         {
+            string line = lines[i];
+            ThrowOnAccessFailure(line);
             int colon = line.IndexOf(':');
             if (colon < 1)
                 continue;
-            string key = line.AsSpan(0, colon).Trim().ToString();
+            ReadOnlySpan<char> key = line.AsSpan(0, colon).Trim();
             hasIdentityField |= key.Equals("Model Number", StringComparison.OrdinalIgnoreCase)
                 || key.Equals("Serial Number", StringComparison.OrdinalIgnoreCase) || key.Equals("Firmware Revision", StringComparison.OrdinalIgnoreCase);
             string? value = Normalize(line.AsSpan(colon + 1));
             if (value is not null)
-                fields.TryAdd(key, value);
+                lookup.TryAdd(key, value);
         }
         string? Get(string key) => fields.GetValueOrDefault(key);
         // An exit code of zero alone does not prove that the tool actually returned device information.
@@ -104,17 +111,14 @@ internal static class DriveOutputParser
             ? null : value.ToString();
     }
 
-    private static void ThrowOnAccessFailure(IReadOnlyList<string> lines)
+    private static void ThrowOnAccessFailure(string line)
     {
-        foreach (string line in lines)
-        {
-            if (line.Contains("permission", StringComparison.OrdinalIgnoreCase) &&
-                (line.Contains("denied", StringComparison.OrdinalIgnoreCase) || line.Contains("lack of", StringComparison.OrdinalIgnoreCase))
-                || line.Contains("must run with elevated privileges", StringComparison.OrdinalIgnoreCase))
-                throw new UnauthorizedAccessException(line.Trim());
-            if (line.AsSpan().TrimStart().StartsWith("ERROR:", StringComparison.OrdinalIgnoreCase)
-                || line.Contains("Not all devices enumerated", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException(line.Trim());
-        }
+        if (line.Contains("permission", StringComparison.OrdinalIgnoreCase) &&
+            (line.Contains("denied", StringComparison.OrdinalIgnoreCase) || line.Contains("lack of", StringComparison.OrdinalIgnoreCase))
+            || line.Contains("must run with elevated privileges", StringComparison.OrdinalIgnoreCase))
+            throw new UnauthorizedAccessException(line.Trim());
+        if (line.AsSpan().TrimStart().StartsWith("ERROR:", StringComparison.OrdinalIgnoreCase)
+            || line.Contains("Not all devices enumerated", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(line.Trim());
     }
 }

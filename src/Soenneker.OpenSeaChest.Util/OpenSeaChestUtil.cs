@@ -74,8 +74,9 @@ public sealed class OpenSeaChestUtil(IProcessUtil processUtil, IFileUtil fileUti
     {
         cancellationToken.ThrowIfCancellationRequested();
         List<string> output = await scan(cancellationToken).ConfigureAwait(false);
-        var drives = new List<OpenSeaChestDrive>();
-        foreach ((string handle, string? vendor) in DriveOutputParser.ParseScan(output))
+        var devices = DriveOutputParser.ParseScan(output);
+        var drives = new List<OpenSeaChestDrive>(devices.Count);
+        foreach ((string handle, string? vendor) in devices)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
@@ -105,7 +106,7 @@ public sealed class OpenSeaChestUtil(IProcessUtil processUtil, IFileUtil fileUti
     public async ValueTask<List<string>> UpgradeFirmware(string device, string firmwarePath, CancellationToken cancellationToken = default)
     {
         ValidateDevice(device);
-        if (device.Trim().Equals("all", StringComparison.OrdinalIgnoreCase) || device.IndexOfAny(['*', '?']) >= 0)
+        if (device.AsSpan().Trim().Equals("all", StringComparison.OrdinalIgnoreCase) || device.AsSpan().IndexOfAny('*', '?') >= 0)
             throw new ArgumentException("Firmware updates require one specific device.", nameof(device));
         ArgumentException.ThrowIfNullOrWhiteSpace(firmwarePath);
         cancellationToken.ThrowIfCancellationRequested();
@@ -120,7 +121,7 @@ public sealed class OpenSeaChestUtil(IProcessUtil processUtil, IFileUtil fileUti
         return await ExecuteCore(OpenSeaChestTool.Firmware, ["--device", device, "--downloadFW", path, "--downloadMode", "auto"],
             options.Value.FirmwareTimeout, cancellationToken, firmwareDownload: true).ConfigureAwait(false);
     }
-    private ValueTask<List<string>> DeviceCommand(OpenSeaChestTool tool, string device, string[] arguments, CancellationToken cancellationToken)
+    private ValueTask<List<string>> DeviceCommand(OpenSeaChestTool tool, string device, ReadOnlySpan<string> arguments, CancellationToken cancellationToken)
     {
         ValidateDevice(device);
         return Execute(tool, ["--device", device, .. arguments], cancellationToken);
@@ -129,7 +130,7 @@ public sealed class OpenSeaChestUtil(IProcessUtil processUtil, IFileUtil fileUti
     private static void ValidateDevice(string device)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(device);
-        if (device.StartsWith('-') || device.IndexOfAny(['\0', '\r', '\n']) >= 0)
+        if (device.StartsWith('-') || device.AsSpan().IndexOfAny('\0', '\r', '\n') >= 0)
             throw new ArgumentException("A device identifier, not a command option, is required.", nameof(device));
     }
 }
