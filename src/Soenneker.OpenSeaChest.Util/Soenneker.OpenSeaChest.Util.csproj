@@ -50,7 +50,7 @@
         <PackageReference Include="Soenneker.Utils.Process" Version="11.0.1686" />
         <PackageReference Include="Soenneker.Utils.File" Version="11.0.2421" />
         <!-- Propagate the native content files through downstream packages. -->
-        <PackageReference Include="Soenneker.OpenSeaChest.Binaries" Version="4.0.3" PrivateAssets="none" />
+        <PackageReference Include="Soenneker.OpenSeaChest.Binaries" Version="11.0.84" PrivateAssets="none" />
     </ItemGroup>
     <ItemGroup>
         <InternalsVisibleTo Include="Soenneker.OpenSeaChest.Util.Tests" />
